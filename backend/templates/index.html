@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>PSL Low Score Predictor</title>
+  <style>
+    /* ── Reset & base ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0a0e1a;
+      color: #e0e6f0;
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    header {
+      background: linear-gradient(135deg, #1a2040 0%, #0d1525 100%);
+      border-bottom: 2px solid #00d4ff22;
+      padding: 1.4rem 2rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+    header .logo { font-size: 2rem; }
+    header h1 { font-size: 1.5rem; font-weight: 700; color: #00d4ff; }
+    header p  { font-size: 0.82rem; color: #8899bb; margin-top: .2rem; }
+
+    /* ── Layout ── */
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 2rem 1.5rem;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+    }
+    @media (max-width: 780px) { .container { grid-template-columns: 1fr; } }
+
+    /* ── Cards ── */
+    .card {
+      background: #111827;
+      border: 1px solid #1e2d45;
+      border-radius: 14px;
+      padding: 1.5rem;
+    }
+    .card h2 {
+      font-size: 1rem;
+      font-weight: 600;
+      color: #7dd3fc;
+      margin-bottom: 1.2rem;
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+    }
+
+    /* full-width cards */
+    .full { grid-column: 1 / -1; }
+
+    /* ── Train section ── */
+    .train-area { text-align: center; }
+    .train-area p { color: #8899bb; font-size: .9rem; margin-bottom: 1.2rem; line-height: 1.6; }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-block;
+      padding: .7rem 1.8rem;
+      border: none;
+      border-radius: 8px;
+      font-size: .95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform .15s, opacity .15s;
+    }
+    .btn:hover  { opacity: .9; transform: translateY(-1px); }
+    .btn:active { transform: translateY(0); }
+    .btn-primary  { background: linear-gradient(135deg, #0080ff, #00d4ff); color: #fff; }
+    .btn-success  { background: linear-gradient(135deg, #16a34a, #22c55e); color: #fff; }
+    .btn-sm { padding: .45rem 1.1rem; font-size: .82rem; }
+
+    /* ── Form ── */
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: .9rem;
+    }
+    @media (max-width: 500px) { .form-grid { grid-template-columns: 1fr; } }
+
+    label { display: block; font-size: .8rem; color: #94a3b8; margin-bottom: .35rem; }
+    select, input[type="number"] {
+      width: 100%;
+      background: #1e2d45;
+      border: 1px solid #2a3f60;
+      border-radius: 8px;
+      color: #e0e6f0;
+      padding: .55rem .8rem;
+      font-size: .9rem;
+      outline: none;
+      transition: border-color .2s;
+    }
+    select:focus, input[type="number"]:focus { border-color: #00d4ff; }
+
+    .form-actions { margin-top: 1.1rem; text-align: right; }
+
+    /* ── Result ── */
+    .result-box {
+      border-radius: 10px;
+      padding: 1.4rem;
+      text-align: center;
+      display: none;
+    }
+    .result-box.low    { background: #2d0f0f; border: 1px solid #ef4444; }
+    .result-box.normal { background: #0f2d15; border: 1px solid #22c55e; }
+    .result-box .icon  { font-size: 2.5rem; }
+    .result-box .label { font-size: 1.15rem; font-weight: 700; margin: .6rem 0; }
+    .result-box .conf  { font-size: .88rem; color: #94a3b8; }
+    .prob-bar-wrap { margin-top: 1rem; }
+    .prob-bar-wrap .row { display: flex; justify-content: space-between; font-size: .78rem; color: #94a3b8; margin-bottom: .3rem; }
+    .bar-outer { background: #1e2d45; border-radius: 99px; height: 8px; overflow: hidden; }
+    .bar-inner  { height: 100%; border-radius: 99px; transition: width .6s ease; }
+    .bar-red    { background: linear-gradient(90deg, #ef4444, #dc2626); }
+    .bar-green  { background: linear-gradient(90deg, #22c55e, #16a34a); }
+    .bar-sep    { margin: .6rem 0; }
+
+    /* ── Stats ── */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: .8rem;
+      margin-bottom: 1rem;
+    }
+    .stat-cell {
+      background: #1e2d45;
+      border-radius: 10px;
+      padding: 1rem;
+      text-align: center;
+    }
+    .stat-cell .val { font-size: 1.5rem; font-weight: 700; color: #00d4ff; }
+    .stat-cell .key { font-size: .75rem; color: #8899bb; margin-top: .2rem; }
+
+    /* confusion matrix */
+    .cm-wrap { overflow-x: auto; margin-top: .8rem; }
+    table.cm {
+      border-collapse: collapse;
+      font-size: .82rem;
+      width: 100%;
+    }
+    table.cm th, table.cm td { padding: .55rem .8rem; border: 1px solid #1e2d45; text-align: center; }
+    table.cm thead th { background: #1e2d45; color: #7dd3fc; }
+    table.cm td.correct { color: #22c55e; font-weight: 700; }
+    table.cm td.wrong   { color: #ef4444; }
+
+    /* ── Badges ── */
+    .badge {
+      display: inline-block;
+      padding: .2rem .6rem;
+      border-radius: 99px;
+      font-size: .72rem;
+      font-weight: 600;
+    }
+    .badge-green { background: #14532d; color: #4ade80; }
+    .badge-red   { background: #450a0a; color: #f87171; }
+    .badge-blue  { background: #0c2461; color: #60a5fa; }
+
+    /* ── Alerts ── */
+    .alert {
+      padding: .8rem 1rem;
+      border-radius: 8px;
+      font-size: .88rem;
+      margin-bottom: 1rem;
+      display: none;
+    }
+    .alert-danger  { background: #2d0f0f; border: 1px solid #ef4444; color: #fca5a5; }
+    .alert-success { background: #0f2d15; border: 1px solid #22c55e; color: #86efac; }
+    .alert-info    { background: #0c2461; border: 1px solid #3b82f6; color: #93c5fd; }
+
+    /* ── Spinner ── */
+    .spinner {
+      width: 20px; height: 20px;
+      border: 3px solid #ffffff44;
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+      display: inline-block;
+      vertical-align: middle;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Status dot ── */
+    #status-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: #ef4444;
+      display: inline-block;
+    }
+    #status-dot.ready { background: #22c55e; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🏏</div>
+  <div>
+    <h1>PSL Low Score Predictor</h1>
+    <p>SVM-powered in-match risk analysis for Pakistan Super League</p>
+  </div>
+  <div style="margin-left:auto;display:flex;align-items:center;gap:.5rem;">
+    <span id="status-dot"></span>
+    <span id="status-text" style="font-size:.82rem;color:#8899bb;">Not trained</span>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- ── Train Card ── -->
+  <div class="card full">
+    <h2>⚙️ Model Setup</h2>
+    <div class="train-area">
+      <p>
+        <!-- Place <code style="color:#00d4ff">Lowest totals.csv</code> inside the
+        <code style="color:#00d4ff">data/</code> folder, then click <strong>Train Model</strong>. -->
+        The SVM will be trained and saved automatically. Next time the app starts it loads the saved model instantly.
+      </p>
+      <div id="train-alert" class="alert"></div>
+      <button class="btn btn-primary" onclick="trainModel()">
+        <span id="train-btn-text">🚀 Train Model</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ── Prediction Form ── -->
+  <div class="card">
+    <h2>🎯 Make a Prediction</h2>
+    <div id="pred-alert" class="alert"></div>
+
+    <div class="form-grid">
+      <div>
+        <label>Batting Team</label>
+        <select id="team"><option value="">Select team…</option></select>
+      </div>
+      <div>
+        <label>Opposition</label>
+        <select id="opposition"><option value="">Select opposition…</option></select>
+      </div>
+      <div>
+        <label>Ground</label>
+        <select id="ground"><option value="">Select ground…</option></select>
+      </div>
+      <div>
+        <label>Innings</label>
+        <select id="innings">
+          <option value="1">1st Innings</option>
+          <option value="2">2nd Innings (Chasing)</option>
+        </select>
+      </div>
+      <div>
+        <label>Current Run Rate</label>
+        <input type="number" id="run_rate" placeholder="e.g. 6.5" step="0.1" min="0" max="36"/>
+      </div>
+      <div>
+        <label>Overs Faced</label>
+        <input type="number" id="overs_faced" placeholder="e.g. 12.3" step="0.1" min="0" max="20"/>
+      </div>
+      <div>
+        <label>Wickets Lost</label>
+        <input type="number" id="wickets_lost" placeholder="e.g. 5" step="1" min="0" max="10"/>
+      </div>
+    </div>
+
+    <div class="form-actions">
+      <button class="btn btn-success" onclick="makePrediction()">Predict Score Risk →</button>
+    </div>
+  </div>
+
+  <!-- ── Result ── -->
+  <div class="card" id="result-card">
+    <h2>📊 Prediction Result</h2>
+    <div id="result-box" class="result-box">
+      <div class="icon" id="res-icon"></div>
+      <div class="label" id="res-label"></div>
+      <div class="conf" id="res-conf"></div>
+      <div class="prob-bar-wrap">
+        <div class="row"><span>Normal Score Probability</span><span id="prob-normal-txt"></span></div>
+        <div class="bar-outer"><div class="bar-inner bar-green" id="bar-normal" style="width:0%"></div></div>
+        <div class="bar-sep"></div>
+        <div class="row"><span>Very Low Score Probability</span><span id="prob-low-txt"></span></div>
+        <div class="bar-outer"><div class="bar-inner bar-red" id="bar-low" style="width:0%"></div></div>
+      </div>
+    </div>
+    <div id="no-pred" style="color:#8899bb;font-size:.88rem;text-align:center;padding:2rem 0;">
+      Train the model and submit a prediction to see results here.
+    </div>
+  </div>
+
+  <!-- ── Model Stats ── -->
+  <div class="card full" id="stats-card" style="display:none">
+    <h2>📈 Model Performance</h2>
+    <div class="stats-grid">
+      <div class="stat-cell">
+        <div class="val" id="stat-cv">–</div>
+        <div class="key">Cross-val Accuracy</div>
+      </div>
+      <div class="stat-cell">
+        <div class="val" id="stat-test">–</div>
+        <div class="key">Test Accuracy</div>
+      </div>
+      <div class="stat-cell">
+        <div class="val" id="stat-total">–</div>
+        <div class="key">Total Matches</div>
+      </div>
+    </div>
+
+    <h2 style="margin-top:1rem">🔢 Confusion Matrix</h2>
+    <div class="cm-wrap">
+      <table class="cm">
+        <thead>
+          <tr><th></th><th>Predicted Normal</th><th>Predicted Very Low</th></tr>
+        </thead>
+        <tbody id="cm-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div><!-- /container -->
+
+<script>
+// ── Helpers ──────────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+
+function showAlert(elId, msg, type='danger') {
+  const el = $(elId);
+  el.className = `alert alert-${type}`;
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+function hideAlert(elId) { $(elId).style.display = 'none'; }
+
+function populateSelect(sel, items) {
+  sel.innerHTML = '<option value="">Select…</option>';
+  items.forEach(v => {
+    const o = document.createElement('option');
+    o.value = o.textContent = v;
+    sel.appendChild(o);
+  });
+}
+
+// ── Check model on load ───────────────────────────────────────────────────────
+async function checkModel() {
+  const res  = await fetch('/api/model-info');
+  const data = await res.json();
+  if (data.trained) updateUIWithModel(data);
+}
+
+function updateUIWithModel(data) {
+  $('status-dot').classList.add('ready');
+  $('status-text').textContent = 'Model ready';
+
+  if (data.teams)   populateSelect($('team'),       data.teams);
+  if (data.teams)   populateSelect($('opposition'),  data.teams);
+  if (data.grounds) populateSelect($('ground'),     data.grounds);
+
+  if (data.cv_accuracy !== undefined) {
+    $('stat-cv').textContent    = (data.cv_accuracy * 100).toFixed(1) + '%';
+    $('stat-test').textContent  = (data.test_accuracy * 100).toFixed(1) + '%';
+    $('stat-total').textContent = data.total_matches;
+    $('stats-card').style.display = 'block';
+
+    // Confusion matrix
+    const labels = ['Normal (≥120)', 'Very Low (<120)'];
+    const cm     = data.confusion_matrix;
+    $('cm-body').innerHTML = cm.map((row, i) =>
+      `<tr>
+        <td style="color:#7dd3fc;font-weight:600">${labels[i]}</td>
+        ${row.map((v, j) =>
+          `<td class="${i===j?'correct':'wrong'}">${v}</td>`
+        ).join('')}
+      </tr>`
+    ).join('');
+  }
+}
+
+// ── Train model ───────────────────────────────────────────────────────────────
+async function trainModel() {
+  hideAlert('train-alert');
+  $('train-btn-text').innerHTML = '<span class="spinner"></span> Training…';
+
+  try {
+    const res  = await fetch('/api/train', { method: 'POST' });
+    const data = await res.json();
+
+    if (!res.ok) {
+      showAlert('train-alert', data.error, 'danger');
+      return;
+    }
+
+    showAlert('train-alert', `✅ Model trained! Test accuracy: ${(data.model_info.test_accuracy * 100).toFixed(1)}%`, 'success');
+    updateUIWithModel(data.model_info);
+  } catch(e) {
+    showAlert('train-alert', 'Network error: ' + e.message, 'danger');
+  } finally {
+    $('train-btn-text').textContent = '🚀 Train Model';
+  }
+}
+
+// ── Predict ───────────────────────────────────────────────────────────────────
+async function makePrediction() {
+  hideAlert('pred-alert');
+
+  const body = {
+    team:          $('team').value,
+    opposition:    $('opposition').value,
+    ground:        $('ground').value,
+    innings:       $('innings').value,
+    run_rate:      $('run_rate').value,
+    overs_faced:   $('overs_faced').value,
+    wickets_lost:  $('wickets_lost').value,
+  };
+
+  if (!body.team || !body.opposition || !body.ground ||
+      body.run_rate === '' || body.overs_faced === '' || body.wickets_lost === '') {
+    showAlert('pred-alert', 'Please fill in all fields.', 'danger'); return;
+  }
+
+  try {
+    const res  = await fetch('/api/predict', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+
+    if (!res.ok) { showAlert('pred-alert', data.error, 'danger'); return; }
+
+    // Show result box
+    const box = $('result-box');
+    box.className = `result-box ${data.risk}`;
+    box.style.display = 'block';
+    $('no-pred').style.display = 'none';
+
+    $('res-icon').textContent  = data.risk === 'high' ? '⚠️' : '✅';
+    $('res-label').textContent = data.label;
+    $('res-conf').textContent  = `Confidence: ${data.confidence}%`;
+
+    $('prob-normal-txt').textContent = data.prob_normal + '%';
+    $('prob-low-txt').textContent    = data.prob_low    + '%';
+
+    // Animate bars
+    setTimeout(() => {
+      $('bar-normal').style.width = data.prob_normal + '%';
+      $('bar-low').style.width    = data.prob_low    + '%';
+    }, 50);
+  } catch(e) {
+    showAlert('pred-alert', 'Network error: ' + e.message, 'danger');
+  }
+}
+
+// Init
+checkModel();
+</script>
+</body>
+</html>
